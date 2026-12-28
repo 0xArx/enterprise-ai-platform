@@ -16,6 +16,7 @@ down:
 	docker compose down
 test:
 	python3 -m unittest discover -s tests -v
+	python3 -m unittest discover -s console -v
 	python3 -m unittest discover -s audio -p 'test*.py' -v
 ingest:
 	python3 scripts/ingest.py docs/operations.md

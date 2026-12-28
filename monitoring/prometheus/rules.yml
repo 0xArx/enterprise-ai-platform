@@ -1,0 +1,18 @@
+groups:
+  - name: document-service
+    rules:
+      - alert: IndexingBacklog
+        expr: max(platform_queue_depth) > 20
+        for: 5m
+        labels: {severity: warning}
+        annotations: {summary: "Inspect worker logs and Redis consumption"}
+      - alert: PlatformTargetDown
+        expr: up{job="platform"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations: {summary: "Check service discovery, network policy and readiness"}
+      - alert: DocumentErrors
+        expr: sum(rate(platform_request_seconds_count{status=~"5.."}[5m])) / clamp_min(sum(rate(platform_request_seconds_count[5m])), 0.01) > 0.05
+        for: 2m
+        labels: {severity: warning}
+        annotations: {summary: "More than five percent of requests failed"}
