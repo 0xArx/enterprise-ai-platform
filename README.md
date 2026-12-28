@@ -1,6 +1,10 @@
 # Enterprise AI Platform
 
-A document service that can answer questions about its own deployment. Ask why the API restarted, listen to the response, then check the exact runbook passage used to answer.
+I built this service so operators can ask questions about a deployment and see the evidence behind each answer. FastAPI saves each document in PostgreSQL and sends its ID to a Redis queue. A worker splits the text into passages and indexes them with pgvector. When an operator asks a question, the console shows the retrieved passages alongside the answer so the operator can check it against the source.
+
+The first Kubernetes install gave me a real incident to investigate. The API and worker each restarted twice because they tried to connect while PostgreSQL was still initializing. I added bounded connection retries and repeated the installation in a fresh namespace. All four pods started without a restart. I then tested worker replacement, rolled back a Helm release and watched the API scale from one replica to two during a [local load test](docs/verification.md).
+
+I turned the [operations runbook](docs/operations.md) into a repeatable voice test. A local Qwen model wrote the questions, and I kept the original source sentences as the answer key. I generated speech for each question, transcribed it with Whisper and sent only the transcript to the search API. The correct source appeared in the top three passages for [all eight questions](docs/evidence/speech.json). That result measures retrieval on synthetic speech. Answer quality and performance with human speakers need separate evaluation.
 
 [Listen to the incident question and answer](docs/evidence/incident.wav) · [View the test record](docs/verification.md) · [Follow the operating guide](LEARNING_GUIDE.md) · [Practice 54 interview questions](INTERVIEW_PREPARATION.md)
 
