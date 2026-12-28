@@ -1,10 +1,10 @@
 # Enterprise AI Platform
 
-I built this service so operators can ask questions about a deployment and see the evidence behind each answer. FastAPI saves each document in PostgreSQL and sends its ID to a Redis queue. A worker splits the text into passages and indexes them with pgvector. When an operator asks a question, the console shows the retrieved passages alongside the answer so the operator can check it against the source.
+Enterprise AI Platform answers spoken or typed questions about operational runbooks and shows the source passages behind each answer. FastAPI stores documents in PostgreSQL and queues their IDs in Redis. A worker indexes the passages with pgvector. The console can quote a passage directly or use a local Qwen model to answer from the retrieved text.
 
-The first Kubernetes install gave me a real incident to investigate. The API and worker each restarted twice because they tried to connect while PostgreSQL was still initializing. I added bounded connection retries and repeated the installation in a fresh namespace. All four pods started without a restart. I then tested worker replacement, rolled back a Helm release and watched the API scale from one replica to two during a [local load test](docs/verification.md).
+The [voice evaluation](docs/evidence/speech.json) uses the [operations runbook](docs/operations.md) as its answer key. Qwen generated eight questions from the runbook, a local voice read them aloud, and Whisper transcribed the audio. Search received only the transcripts and returned the source passage in the top three for all eight questions. This test measures retrieval on synthetic speech. Human speech and answer quality need separate evaluation.
 
-I turned the [operations runbook](docs/operations.md) into a repeatable voice test. A local Qwen model wrote the questions, and I kept the original source sentences as the answer key. I generated speech for each question, transcribed it with Whisper and sent only the transcript to the search API. The correct source appeared in the top three passages for [all eight questions](docs/evidence/speech.json). That result measures retrieval on synthetic speech. Answer quality and performance with human speakers need separate evaluation.
+Docker Compose runs the service locally. The Helm chart deploys the API and worker independently on Kubernetes. During the first installation, both restarted twice while PostgreSQL initialized. Bounded retries brought all four pods up with zero restarts on a fresh install. [Local Kind tests](docs/verification.md) also verified worker replacement, Helm rollback and CPU autoscaling from one API replica to two. The [Azure Terraform modules](infrastructure/terraform) passed validation and mock tests. Live AKS and GPU deployments remain untested.
 
 [Listen to the incident question and answer](docs/evidence/incident.wav) · [View the test record](docs/verification.md) · [Follow the operating guide](LEARNING_GUIDE.md) · [Practice 54 interview questions](INTERVIEW_PREPARATION.md)
 
@@ -12,7 +12,7 @@ I turned the [operations runbook](docs/operations.md) into a repeatable voice te
 
 ## Run the service
 
-Use Docker with Compose v2, Python 3.11+, Make and a local checkout of this branch. The first build downloads public packages. No cloud account or model key is required.
+Use Docker with Compose v2, Python 3.11+, Make and a local checkout of this repository. The first build downloads public packages. No cloud account or model key is required.
 
 ~~~sh
 make setup test
