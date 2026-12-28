@@ -1,0 +1,121 @@
+name: Release or roll back on AKS
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Approved target
+        required: true
+        type: choice
+        options: [dev, staging, prod]
+      operation:
+        description: Deploy this main commit or roll back to a known revision
+        required: true
+        type: choice
+        options: [deploy, rollback]
+      revision:
+        description: Positive Helm revision number for rollback
+        required: false
+        type: string
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    concurrency:
+      group: aks-${{ inputs.environment }}
+      cancel-in-progress: false
+    runs-on:
+      group: azure-private
+      labels: [self-hosted, linux, x64]
+    timeout-minutes: 45
+    # Configure required reviewers and a main-only policy on each environment.
+    environment: deploy-${{ inputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      STAGE: ${{ inputs.environment }}
+      OPERATION: ${{ inputs.operation }}
+      REVISION: ${{ inputs.revision }}
+      GROUP: ${{ vars.RESOURCE_GROUP }}
+      CLUSTER: ${{ vars.AKS_CLUSTER }}
+      REGISTRY: ${{ vars.ACR_LOGIN_SERVER }}
+      APP_CLIENT: ${{ vars.WORKLOAD_CLIENT_ID }}
+      TENANT: ${{ vars.ARM_TENANT_ID }}
+      VAULT: ${{ vars.VAULT_NAME }}
+      DB_HOST: ${{ vars.PGHOST }}
+      DB_USER: ${{ vars.PGUSER }}
+      DB_NAME: ${{ vars.PGDATABASE }}
+      DB_CIDR: ${{ vars.POSTGRES_CIDR }}
+      NAMESPACE: enterprise-ai
+      RELEASE: enterprise-ai
+    steps:
+      - name: Require an explicitly enabled deployment target
+        env:
+          APPROVED_TARGET: ${{ vars.AKS_RELEASE_ENABLED }}
+        run: |
+          [[ "$APPROVED_TARGET" == true ]] || exit 1
+          [[ "$STAGE" =~ ^(dev|staging|prod)$ ]] || exit 1
+          : "${GROUP:?}" "${CLUSTER:?}" "${TENANT:?}"
+          case "$OPERATION" in
+            deploy)
+              : "${REGISTRY:?}" "${APP_CLIENT:?}" "${VAULT:?}" "${DB_HOST:?}" "${DB_USER:?}" "${DB_NAME:?}" "${DB_CIDR:?}"
+              [[ "$REGISTRY" =~ ^[a-z0-9]+\.azurecr\.io$ ]] || exit 1
+              ;;
+            rollback) [[ "$REVISION" =~ ^[1-9][0-9]*$ ]] || exit 1 ;;
+            *) exit 1 ;;
+          esac
+          umask 077
+          mkdir -p "$RUNNER_TEMP/docker"
+          echo "KUBECONFIG=$RUNNER_TEMP/kubeconfig" >> "$GITHUB_ENV"
+          echo "DOCKER_CONFIG=$RUNNER_TEMP/docker" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build from the reviewed SHA and block high or critical vulnerabilities
+        if: inputs.operation == 'deploy'
+        run: |
+          image="$REGISTRY/enterprise-ai:$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          docker build --pull --tag "$image" .
+          trivy image --scanners vuln --exit-code 1 --severity HIGH,CRITICAL "$image"
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ vars.ARM_CLIENT_ID }}
+          tenant-id: ${{ vars.ARM_TENANT_ID }}
+          subscription-id: ${{ vars.ARM_SUBSCRIPTION_ID }}
+      - name: Get Entra user credentials for the private cluster
+        run: |
+          az aks get-credentials --resource-group "$GROUP" --name "$CLUSTER" --file "$KUBECONFIG"
+          kubelogin convert-kubeconfig -l azurecli
+          kubectl auth can-i get deployments -n "$NAMESPACE"
+      - name: Publish the scanned image and install by digest
+        if: inputs.operation == 'deploy'
+        run: |
+          az acr login --name "${REGISTRY%%.*}"
+          docker push "$IMAGE"
+          digest=$(az acr repository show --name "${REGISTRY%%.*}" --image "${IMAGE#*/}" --query digest -o tsv)
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
+          docker image inspect "$IMAGE" --format '{{range .RepoDigests}}{{println .}}{{end}}' \
+            | grep -Fx "$REGISTRY/enterprise-ai@$digest"
+          helm upgrade --install "$RELEASE" helm/platform -n "$NAMESPACE" \
+            -f "helm/platform/values-$STAGE.yaml" \
+            --set-string image.repository="$REGISTRY/enterprise-ai",image.tag="${IMAGE##*:}",image.digest="$digest" \
+            --set azure.enabled=true,worker.keda=true \
+            --set-string azure.clientId="$APP_CLIENT",azure.tenantId="$TENANT",azure.vaultName="$VAULT" \
+            --set-string database.host="$DB_HOST",database.user="$DB_USER",database.name="$DB_NAME",database.cidr="$DB_CIDR" \
+            --atomic --wait --wait-for-jobs --timeout 12m --history-max 10
+          printf 'Deployed %s at %s\n' "$GITHUB_SHA" "$digest" >> "$GITHUB_STEP_SUMMARY"
+      - name: Restore a specific historical release without rebuilding
+        if: inputs.operation == 'rollback'
+        run: |
+          helm rollback "$RELEASE" "$REVISION" -n "$NAMESPACE" --wait --wait-for-jobs --timeout 12m
+      - name: Exercise in-cluster connectivity
+        run: helm test "$RELEASE" -n "$NAMESPACE" --timeout 3m
+      - name: Remove temporary Docker and Kubernetes credentials
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/docker" "$RUNNER_TEMP/kubeconfig"

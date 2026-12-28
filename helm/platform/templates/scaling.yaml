@@ -1,0 +1,41 @@
+{{- $r := .Release.Name }}
+{{- if .Values.api.hpa }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: {{ $r }}-api}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: {{ $r }}-api}
+  minReplicas: {{ .Values.api.replicas }}
+  maxReplicas: {{ .Values.api.max }}
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target: {type: Utilization, averageUtilization: {{ .Values.api.targetCPU }}}
+{{- end }}
+{{- if .Values.worker.keda }}
+---
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata: {name: {{ $r }}-redis}
+spec:
+  secretTargetRef:
+  - {parameter: password, name: {{ .Values.secret }}, key: REDIS_PASSWORD}
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata: {name: {{ $r }}-indexer}
+spec:
+  scaleTargetRef: {name: {{ $r }}-worker}
+  minReplicaCount: {{ .Values.worker.replicas }}
+  maxReplicaCount: {{ .Values.worker.max }}
+  pollingInterval: 10
+  cooldownPeriod: 180
+  triggers:
+  - type: redis
+    metadata:
+      address: "{{ $r }}-queue.{{ .Release.Namespace }}.svc.cluster.local:6379"
+      listName: index
+      listLength: "20"
+    authenticationRef: {name: {{ $r }}-redis}
+{{- end }}

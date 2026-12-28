@@ -1,0 +1,158 @@
+{{- $r := .Release.Name -}}
+{{- if .Values.networkPolicy }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: {{ $r }}-isolate}
+spec:
+  podSelector:
+    matchLabels: {instance: {{ $r }}}
+  policyTypes: [Ingress, Egress]
+  egress:
+  - to:
+    - namespaceSelector:
+        matchLabels: {kubernetes.io/metadata.name: kube-system}
+      podSelector:
+        matchLabels: {k8s-app: kube-dns}
+    ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: {{ $r }}-apps}
+spec:
+  podSelector:
+    matchLabels: {instance: {{ $r }}}
+    matchExpressions:
+    - {key: role, operator: In, values: [api, worker]}
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels: {kubernetes.io/metadata.name: monitoring}
+    - podSelector:
+        matchLabels: {instance: {{ $r }}, role: test}
+    ports: [{port: 8080}]
+  egress:
+  - to:
+    - podSelector:
+        matchLabels: {instance: {{ $r }}}
+        matchExpressions:
+        - {key: role, operator: In, values: [db, queue]}
+    ports: [{port: 5432}, {port: 6379}]
+  {{- if .Values.azure.enabled }}
+  - to:
+    - ipBlock: {cidr: {{ required "database CIDR required" .Values.database.cidr | quote }}}
+    ports: [{port: 5432}]
+  - to:
+    - ipBlock: {cidr: 0.0.0.0/0, except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16]}
+    ports: [{port: 443}]
+  {{- end }}
+  {{- if .Values.otel.endpoint }}
+  - to:
+    - ipBlock: {cidr: {{ required "OTLP collector CIDR required" .Values.otel.cidr | quote }}}
+    ports: [{port: 4318}]
+  {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: {{ $r }}-data}
+spec:
+  podSelector:
+    matchLabels: {instance: {{ $r }}}
+    matchExpressions:
+    - {key: role, operator: In, values: [queue, db]}
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels: {instance: {{ $r }}}
+        matchExpressions:
+        - {key: role, operator: In, values: [api, worker]}
+    ports: [{port: 6379}, {port: 5432}]
+  {{- if .Values.worker.keda }}
+  - from:
+    - namespaceSelector:
+        matchExpressions:
+        - {key: kubernetes.io/metadata.name, operator: In, values: [keda, kube-system]}
+    ports: [{port: 6379}]
+  {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: {{ $r }}-test}
+spec:
+  podSelector:
+    matchLabels: {instance: {{ $r }}, role: test}
+  egress:
+  - to:
+    - podSelector: {matchLabels: {instance: {{ $r }}, role: api}}
+    ports: [{port: 8080}]
+{{- if .Values.inference.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: {{ $r }}-model}
+spec:
+  podSelector:
+    matchLabels: {instance: {{ $r }}, role: inference}
+  ingress:
+  - from:
+    - podSelector: {matchLabels: {instance: {{ $r }}, role: api}}
+    ports: [{port: 8000}]
+  - from:
+    - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}
+    ports: [{port: 8000}]
+  {{- if not .Values.inference.offline }}
+  egress:
+  - to:
+    - ipBlock: {cidr: {{ required "allowlist a model mirror" .Values.inference.mirrorCIDR | quote }}}
+    ports: [{port: 443}]
+  {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: {{ $r }}-client}
+spec:
+  podSelector: {matchLabels: {instance: {{ $r }}, role: api}}
+  egress:
+  - to:
+    - podSelector: {matchLabels: {instance: {{ $r }}, role: inference}}
+    ports: [{port: 8000}]
+{{- end }}
+{{- if .Values.ingress.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: {{ $r }}-gateway}
+spec:
+  podSelector: {matchLabels: {instance: {{ $r }}, role: api}}
+  ingress:
+  - from:
+    - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ingress-nginx}}
+    ports: [{port: 8080}]
+{{- end }}
+{{- end }}
+{{- if .Values.ingress.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $r }}
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "1m"
+spec:
+  ingressClassName: {{ .Values.ingress.class }}
+  tls:
+  - hosts: [{{ required "ingress hostname required" .Values.ingress.host | quote }}]
+    secretName: {{ required "TLS certificate required" .Values.ingress.tlsSecret }}
+  rules:
+  - host: {{ .Values.ingress.host }}
+    http:
+      paths:
+      {{- range $path := list "/ask" "/documents" }}
+      - path: {{ $path }}
+        pathType: Prefix
+        backend:
+          service:
+            name: {{ $r }}-api
+            port: {number: 8080}
+      {{- end }}
+{{- end }}

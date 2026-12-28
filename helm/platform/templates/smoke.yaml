@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ .Release.Name }}-smoke
+  labels: {instance: {{ .Release.Name }}, role: test}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+  - name: probe
+    image: {{ include "ea.image" . | quote }}
+    imagePullPolicy: IfNotPresent
+    command: ["python","-c","import urllib.request as u; assert u.urlopen('http://{{ .Release.Name }}-api:8080/readyz',timeout=8).status == 200"]
+    securityContext:
+{{ include "ea.lock" . | indent 6 }}
+    resources:
+      requests: {cpu: 15m, memory: 24Mi}
+      limits: {cpu: 100m, memory: 64Mi}

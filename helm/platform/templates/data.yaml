@@ -1,0 +1,74 @@
+{{- $r := .Release.Name }}
+{{- $v := .Values }}
+{{- range $role := list "db" "queue" }}
+{{- $db := eq $role "db" }}
+{{- if not (and $db $v.azure.enabled) }}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: {{ $r }}-{{ $role }}}
+spec:
+  selector: {instance: {{ $r }}, role: {{ $role }}}
+  ports: [{port: {{ ternary 5432 6379 $db }}, name: tcp}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: {{ $r }}-{{ $role }}}
+spec:
+  serviceName: {{ $r }}-{{ $role }}
+  replicas: 1
+  selector:
+    matchLabels: &labels {instance: {{ $r }}, role: {{ $role }}}
+  template:
+    metadata:
+      labels: *labels
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsUser: {{ ternary 999 10001 $db }}
+        runAsNonRoot: true
+        fsGroup: {{ ternary 999 10001 $db }}
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+      - name: {{ $role }}
+        image: {{ ternary $v.database.image $v.redisImage $db | quote }}
+        imagePullPolicy: IfNotPresent
+        securityContext:
+{{ include "ea.lock" $ | indent 10 }}
+        resources:
+          requests: {cpu: 50m, memory: 64Mi}
+          limits: {cpu: 600m, memory: 384Mi}
+        {{- if $db }}
+        env:
+        - {name: POSTGRES_USER, value: {{ $v.database.user | quote }}}
+        - {name: POSTGRES_DB, value: {{ $v.database.name | quote }}}
+        - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+        - name: POSTGRES_PASSWORD
+          valueFrom: {secretKeyRef: {name: {{ $v.secret }}, key: PGPASSWORD}}
+        readinessProbe:
+          exec: {command: [pg_isready, -U, {{ $v.database.user | quote }}, -d, {{ $v.database.name | quote }}]}
+        volumeMounts:
+        - {name: data, mountPath: /var/lib/postgresql/data}
+        - {name: sockets, mountPath: /var/run/postgresql}
+        - {name: tmp, mountPath: /tmp}
+      volumes:
+      - {name: sockets, emptyDir: {}}
+      - {name: tmp, emptyDir: {}}
+  volumeClaimTemplates:
+  - metadata: {name: data}
+    spec:
+      accessModes: [ReadWriteOnce]
+      resources:
+        requests: {storage: {{ $v.database.size }}}
+        {{- else }}
+        command: ["sh","-c","exec redis-server --save '' --requirepass \"$REDISCLI_AUTH\""]
+        env:
+        - name: REDISCLI_AUTH
+          valueFrom: {secretKeyRef: {name: {{ $v.secret }}, key: REDIS_PASSWORD}}
+        readinessProbe:
+          exec: {command: [redis-cli, ping]}
+        livenessProbe:
+          tcpSocket: {port: 6379}
+        {{- end }}
+{{- end }}
+{{- end }}
