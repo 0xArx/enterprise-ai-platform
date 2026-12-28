@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Enterprise AI · Local console</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script defer src="/app.js"></script>
+</head>
+<body>
+<svg hidden aria-hidden="true">
+<defs>
+<symbol id="ask" viewBox="0 0 24 24"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Zm3 5h8M8 13h5"/></symbol>
+<symbol id="doc" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5ZM14 3v6h5M9 13h6m-6 4h4"/></symbol>
+<symbol id="lab" viewBox="0 0 24 24"><path d="M9 3h6m-5 0v6l-6 9q-2 3 2 3h12q4 0 2-3l-6-9V3M7 14h10"/></symbol>
+<symbol id="pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></symbol>
+<symbol id="wave" viewBox="0 0 24 24"><path d="M2 10v4m4-7v10m4-14v18m4-15v12m4-9v6m4-5v4"/></symbol>
+<symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 4H5a2 2 0 0 0-2 2v10"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+<symbol id="upload" viewBox="0 0 24 24"><path d="M4 15v5h16v-5M12 3v12m-6-6 6-6 6 6"/></symbol>
+<symbol id="caret" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+</defs>
+</svg>
+<aside>
+  <div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="m3 12 17-9 17 9-17 9Z"/><path d="m3 17 17 9 17-9v6l-17 9-17-9Z"/><path d="m3 28 17 9 17-9" stroke-width="3" fill="none" stroke="currentColor"/></svg><div>Enterprise AI<small>Local console</small></div></div>
+  <nav aria-label="Workspace">
+    <button data-page="query" class="selected"><svg><use href="#ask"/></svg>Ask</button>
+    <button data-page="documents"><svg><use href="#doc"/></svg>Documents</button>
+    <button data-page="generate"><svg><use href="#lab"/></svg>Q&amp;A lab</button>
+    <button data-page="runtime"><svg><use href="#pulse"/></svg>Runtime</button>
+  </nav>
+  <section class="history">
+    <h2 class="cap">Recent questions</h2>
+    <div id="recent"></div>
+  </section>
+  <div class="services">
+    <h2 class="cap">Local services</h2>
+    <div><i id="api"></i>Document API</div>
+    <div><i id="model"></i>Question model</div>
+    <div><i id="speech"></i>Speech adapter</div>
+  </div>
+</aside>
+<main>
+  <header><span>Workspace</span><svg><use href="#caret"/></svg><strong id="breadcrumb">Ask</strong>
+    <button class="connection" id="connection"><i></i><span>Checking services</span></button>
+  </header>
+  <div class="content">
+    <p id="error" role="alert" hidden></p>
+    <section id="query" class="page">
+      <div class="intro"><div class="cap">Document intelligence</div>
+        <h1>Ask your runbook</h1>
+        <p>Search indexed documents and check the passages behind each answer.</p>
+      </div>
+      <form id="questionForm" class="composer">
+        <textarea id="question" aria-label="Your question" rows="2" maxlength="600" minlength="3" required placeholder="Ask a question about your indexed documents">Why did the API restart during the first cluster installation?</textarea>
+        <div class="row">
+          <button id="voice" class="plain" type="button"><svg><use href="#wave"/></svg>Transcribe audio</button>
+          <input type="file" accept="audio/*" id="audioFile" hidden>
+          <button class="primary" id="submit">Ask<svg><use href="#arrow"/></svg></button>
+        </div>
+      </form>
+      <div id="answerArea" aria-live="polite" hidden>
+        <div class="titleline"><h2>Answer</h2><span class="mono" id="mode"></span></div>
+        <div class="answer" id="answer"></div>
+        <div class="actions">
+          <button class="pill" id="speak"><svg><use href="#wave"/></svg>Read aloud</button>
+          <button class="pill" id="copy"><svg><use href="#copy"/></svg>Copy</button>
+          <audio controls id="player" hidden></audio>
+        </div>
+        <div id="evidence">
+          <div class="titleline"><h2>Sources <span id="count"></span></h2></div>
+          <div id="sources"></div>
+        </div>
+      </div>
+    </section>
+    <section id="documents" class="page" hidden>
+      <div class="intro"><div class="cap">Source material</div><h1>Documents</h1>
+        <p>Paste a runbook or open a UTF-8 text file. Indexing adds it to the shared collection.</p></div>
+      <div class="row"><button id="openFile" class="pill"><svg><use href="#upload"/></svg>Open file</button>
+        <input type="file" accept=".md,.txt,text/plain,text/markdown" id="file" hidden>
+        <button class="plain" id="restore">Restore runbook</button></div>
+      <form id="documentForm">
+        <label for="title">Document title</label>
+        <input type="text" id="title" maxlength="120" required>
+        <label for="source">Source text</label>
+        <textarea rows="12" maxlength="60000" id="source" required></textarea>
+        <div class="row"><span id="docStatus" role="status"></span><button class="primary" id="index">Index document</button></div>
+      </form>
+    </section>
+    <section id="generate" class="page" hidden>
+      <div class="intro"><div class="cap">Local generation</div><h1>Q&amp;A lab</h1>
+        <p>The local model writes questions. Reference answers come directly from your source.</p></div>
+      <div class="box">
+        <button class="plain" id="currentSource"><svg><use href="#doc"/></svg><span id="labTitle"></span><svg><use href="#caret"/></svg></button>
+        <p>Review up to five questions from the first 32 lines of the current document. Only approved rows enter the JSONL export.</p>
+        <div class="row"><button class="primary" id="startLab">Generate questions</button>
+          <button class="pill" id="export" disabled>Export approved</button></div>
+      </div>
+      <p role="status" id="labStatus"></p><div id="candidates"></div>
+    </section>
+    <section id="runtime" class="page" hidden>
+      <div class="intro"><div class="cap">Service telemetry</div><h1>Runtime</h1>
+        <p id="timestamp">Checking local services</p></div>
+      <div class="statlist" id="stats"></div>
+      <h2>Health checks</h2>
+      <div id="checks"></div>
+      <p class="muted">Counters belong to the responding API process and reset on restart. The model check confirms registration in the local Ollama catalog.</p>
+      <button class="pill" id="refresh">Refresh now</button>
+    </section>
+  </div>
+</main>
+</body>
+</html>
