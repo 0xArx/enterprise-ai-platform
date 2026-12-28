@@ -1,0 +1,2 @@
+api: {replicas: 1, hpa: false}
+worker: {replicas: 1}

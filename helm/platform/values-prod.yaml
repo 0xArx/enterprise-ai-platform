@@ -1,0 +1,13 @@
+api:
+  replicas: 3
+  hpa: true
+  max: 12
+  resources:
+    requests: {cpu: 250m, memory: 256Mi}
+    limits: {cpu: "1", memory: 512Mi}
+worker:
+  replicas: 2
+  max: 12
+  resources:
+    requests: {cpu: 250m, memory: 256Mi}
+    limits: {cpu: "1", memory: 512Mi}

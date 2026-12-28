@@ -1,0 +1,98 @@
+{{- $r := .Release.Name -}}
+{{- $v := .Values -}}
+{{- range $role := list "api" "worker" }}
+{{- $cfg := index $v $role }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: {{ $r }}-{{ $role }}}
+spec:
+  {{- if not (or $cfg.hpa $cfg.keda) }}
+  replicas: {{ $cfg.replicas }}
+  {{- end }}
+  revisionHistoryLimit: 4
+  strategy:
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels: &labels {instance: {{ $r }}, role: {{ $role }}}
+  template:
+    metadata:
+      labels:
+        <<: *labels
+        {{- if $v.azure.enabled }}
+        azure.workload.identity/use: "true"
+        {{- end }}
+      annotations:
+        checksum/settings: {{ include (print $.Template.BasePath "/config.yaml") $ | sha256sum }}
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+    spec:
+      serviceAccountName: {{ $r }}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+      - name: {{ $role }}
+        image: {{ include "ea.image" $ | quote }}
+        imagePullPolicy: IfNotPresent
+        securityContext:
+{{ include "ea.lock" $ | indent 10 }}
+        ports: [{containerPort: 8080, name: http}]
+        envFrom:
+        - configMapRef: {name: {{ $r }}}
+        env:
+        - {name: ROLE, value: {{ $role }}}
+        - {name: OTEL_SERVICE_NAME, value: {{ $r }}-{{ $role }}}
+        {{- if and (eq $role "api") $v.inference.enabled }}
+        - {name: MODEL_URL, value: "http://{{ $r }}-inference:8000/v1"}
+        {{- end }}
+        {{- range $key := list "API_TOKEN" "REDIS_PASSWORD" "PGPASSWORD" "MODEL_TOKEN" }}
+        {{- if not (or (and $v.azure.enabled (eq $key "PGPASSWORD")) (and (eq $key "MODEL_TOKEN") (or (eq $role "worker") (not $v.inference.enabled)))) }}
+        - name: {{ $key }}
+          valueFrom: {secretKeyRef: {name: {{ $v.secret }}, key: {{ $key }} }}
+        {{- end }}
+        {{- end }}
+        resources:
+{{ toYaml $cfg.resources | indent 10 }}
+        startupProbe:
+          httpGet: {path: /livez, port: http}
+          periodSeconds: 3
+          failureThreshold: 40
+        readinessProbe:
+          httpGet: {path: /readyz, port: http}
+          periodSeconds: 6
+          timeoutSeconds: 5
+        livenessProbe:
+          httpGet: {path: /livez, port: http}
+          periodSeconds: 10
+          timeoutSeconds: 3
+        {{- if $v.azure.enabled }}
+        volumeMounts:
+        - {name: keys, mountPath: /mnt/keys, readOnly: true}
+      volumes:
+      - name: keys
+        csi:
+          driver: secrets-store.csi.k8s.io
+          readOnly: true
+          volumeAttributes: {secretProviderClass: {{ $r }}}
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: {{ $r }}-{{ $role }}}
+spec:
+  selector: {instance: {{ $r }}, role: {{ $role }}}
+  ports: [{name: http, port: 8080, targetPort: http}]
+{{- if gt (int $cfg.replicas) 1 }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: {name: {{ $r }}-{{ $role }}}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: {instance: {{ $r }}, role: {{ $role }}}
+{{- end }}
+{{- end }}

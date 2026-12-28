@@ -1,0 +1,53 @@
+name: Platform checks
+on: [pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: make setup test
+      - name: Run the real database and worker
+        run: |
+          make dev
+          python3 scripts/check.py
+          docker compose down -v
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          image-ref: ea-platform:dev
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.22.2
+      - name: Install release-verified tools
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          mkdir -p tools
+          url=https://github.com/yannh/kubeconform/releases/download/v0.8.0
+          curl -fsSLO "$url/kubeconform-linux-amd64.tar.gz"
+          curl -fsSLO "$url/CHECKSUMS"
+          grep 'kubeconform-linux-amd64.tar.gz$' CHECKSUMS | sha256sum -c -
+          tar xzf kubeconform-linux-amd64.tar.gz -C tools kubeconform
+          url=https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0
+          curl -fsSLO "$url/kind-linux-amd64"
+          curl -fsSLO "$url/kind-linux-amd64.sha256sum"
+          sha256sum -c kind-linux-amd64.sha256sum
+          install -m 755 kind-linux-amd64 tools/kind
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+      - run: make validate cluster-up deploy-local smoke-test
+      - name: Check upgrade, rollback and worker recovery
+        run: |
+          helm upgrade enterprise-ai helm/platform -n enterprise-ai --reuse-values --set worker.replicas=2 --wait
+          make rollback
+          kubectl -n enterprise-ai delete pods -l role=worker
+          kubectl -n enterprise-ai rollout status deployment/enterprise-ai-worker --timeout=120s
+          make smoke-test
+      - if: always()
+        run: make cluster-down

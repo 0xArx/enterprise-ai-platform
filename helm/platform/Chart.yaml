@@ -1,0 +1,5 @@
+apiVersion: v2
+name: evidence
+description: Private policy retrieval, asynchronous indexing and optional GPU inference
+version: 0.1.0
+type: application

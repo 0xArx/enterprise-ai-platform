@@ -1,0 +1,88 @@
+{{- if .Values.inference.enabled }}
+{{- $i := .Values.inference }}
+apiVersion: v1
+kind: Service
+metadata: {name: {{ .Release.Name }}-inference}
+spec:
+  selector: {instance: {{ .Release.Name }}, role: inference}
+  ports: [{name: http, port: 8000}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: {{ .Release.Name }}-inference}
+spec:
+  serviceName: {{ .Release.Name }}-inference
+  replicas: {{ $i.replicas }}
+  selector:
+    matchLabels: &labels {instance: {{ .Release.Name }}, role: inference}
+  template:
+    metadata:
+      labels: *labels
+      annotations: {prometheus.io/scrape: "true", prometheus.io/port: "8000"}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsUser: 10001
+        runAsNonRoot: true
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      nodeSelector: {workload: inference}
+      tolerations:
+      - {key: nvidia.com/gpu, operator: Equal, value: present, effect: NoSchedule}
+      terminationGracePeriodSeconds: 90
+      containers:
+      - name: vllm
+        image: {{ $i.image | quote }}
+        command: ["vllm", "serve"]
+        args:
+        - {{ $i.model | quote }}
+        - --host
+        - 0.0.0.0
+        - --port
+        - "8000"
+        - --tensor-parallel-size
+        - {{ $i.gpu | quote }}
+        - --max-model-len
+        - "4096"
+        env:
+        - {name: HOME, value: /cache}
+        - {name: HF_HOME, value: /cache/huggingface}
+        - {name: HF_HUB_OFFLINE, value: {{ ternary "1" "0" $i.offline | quote }}}
+        - {name: VLLM_NO_USAGE_STATS, value: "1"}
+        - name: VLLM_API_KEY
+          valueFrom: {secretKeyRef: {name: {{ .Values.secret }}, key: MODEL_TOKEN}}
+        ports: [{name: http, containerPort: 8000}]
+        securityContext:
+{{ include "ea.lock" . | indent 10 }}
+        resources:
+          requests: {cpu: {{ $i.resources.cpu | quote }}, memory: {{ $i.resources.memory }}, nvidia.com/gpu: {{ $i.gpu }}}
+          limits: {cpu: {{ $i.resources.cpu | quote }}, memory: {{ $i.resources.memory }}, nvidia.com/gpu: {{ $i.gpu }}}
+        startupProbe:
+          httpGet: {path: /health, port: http}
+          failureThreshold: 90
+          periodSeconds: 10
+        readinessProbe:
+          httpGet: {path: /health, port: http}
+          timeoutSeconds: 5
+        livenessProbe:
+          httpGet: {path: /health, port: http}
+          timeoutSeconds: 8
+          periodSeconds: 20
+          failureThreshold: 4
+        volumeMounts:
+        - {name: cache, mountPath: /cache}
+        - {name: shm, mountPath: /dev/shm}
+        - {name: tmp, mountPath: /tmp}
+      volumes:
+      - {name: shm, emptyDir: {medium: Memory, sizeLimit: 1Gi}}
+      - {name: tmp, emptyDir: {sizeLimit: 1Gi}}
+  volumeClaimTemplates:
+  - metadata: {name: cache}
+    spec:
+      accessModes: [ReadWriteOnce]
+      {{- if $i.storageClass }}
+      storageClassName: {{ $i.storageClass }}
+      {{- end }}
+      resources:
+        requests: {storage: {{ $i.cacheSize }}}
+{{- end }}
