@@ -1,4 +1,5 @@
 """One isolated document collection per deployment. API and worker run in separate pods."""
+import asyncio
 import hashlib
 import json
 import os
@@ -53,7 +54,15 @@ def worker():
 
 @asynccontextmanager
 async def lifecycle(app):
-    store.migrate()
+    for attempt in range(25):
+        try:
+            await asyncio.to_thread(store.migrate)
+            break
+        except psycopg.OperationalError:
+            if attempt == 24:
+                raise
+            print(json.dumps({"event": "waiting_for_database", "retry": attempt + 1}))
+            await asyncio.sleep(2)
     if ROLE == "worker":
         thread = threading.Thread(target=worker, daemon=True)
         thread.start()

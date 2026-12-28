@@ -1,10 +1,11 @@
-FROM python:3.13-slim AS wheels
+FROM python:3.13-alpine AS wheels
 COPY requirements.txt /app/
 RUN pip wheel --no-cache-dir --only-binary=:all: -r /app/requirements.txt -w /wheels
-FROM python:3.13-slim
+FROM python:3.13-alpine
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 RUN --mount=type=bind,from=wheels,source=/wheels,target=/wheels pip install --no-index --no-cache-dir --no-deps /wheels/*.whl
+RUN apk upgrade --no-cache && python -m pip uninstall -y pip
 COPY src/ src/
 USER 10001:10001
 EXPOSE 8080

@@ -12,8 +12,8 @@ from pathlib import Path
 endpoint = os.getenv("BASE_URL", "http://127.0.0.1:18080")
 token = os.getenv("API_TOKEN") or dict(line.split("=", 1) for line in
     Path(".env").read_text().splitlines() if "=" in line)["API_TOKEN"]
-policy = {"title": "Warehouse returns", "text": Path("samples/returns.md").read_text()}
-query = {"question": "When must warehouse supervisors inspect returned equipment?"}
+policy = {"title": "operations.md", "text": Path("docs/operations.md").read_text()}
+query = {"question": "What caused the API and worker to restart twice during the first cluster installation?"}
 
 
 def call(path, body=None, key=token):
@@ -26,8 +26,8 @@ def call(path, body=None, key=token):
 def ask(_):
     start = time.monotonic()
     data = call("/ask", query)
-    assert "five business days" in data["sources"][0]["text"].lower(), data
-    assert "five business days" in data["answer"].lower() or "5 business days" in data["answer"].lower()
+    assert "postgresql" in data["sources"][0]["text"].lower(), data
+    assert "postgresql" in data["answer"].lower()
     return (time.monotonic()-start) * 1000
 
 

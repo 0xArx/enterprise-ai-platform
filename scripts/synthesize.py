@@ -27,7 +27,13 @@ def accept(question, text):
     duration = r"\b(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+) (?:business )?(?:days?|weeks?|months?|years?|hours?)\b"
     if re.search(duration, q, re.I) or ("within " in text.lower() and "how often" in q.lower()):
         return False
-    if terms(q) - terms(text) - {"often", "which", "before", "after", "should", "where", "responsible", "checks", "checking", "required", "inspect", "inspected", "approves", "receive", "approve", "deadline", "period"}:
+    # Require a majority of content stems to be grounded, allowing question verbs.
+    stops = {"often", "which", "where", "should", "would", "before", "after", "frequently",
+             "happens", "provide", "caused", "based", "determine", "language", "achieved"}
+    stems = lambda value: {re.sub(r"(?:ing|ed|es|s)$", "", t) for t in terms(value) - stops}
+    query = stems(q)
+    anchors = query & stems(text)
+    if len(anchors) < 2 or len(anchors) / max(1, len(query)) < 0.72:
         return False
     return (q.endswith("?") and q.count("?") == 1 and 4 <= len(q.split()) <= 28
             and "\n" not in q and bool(terms(q) & terms(text))
