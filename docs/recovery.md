@@ -14,7 +14,7 @@
 ## Restore under an isolated identity
 
 1. Preserve timestamps, pod events and sanitized logs. Freeze new ingestion while confirming the recovery point. Keep backups encrypted and outside the failure domain.
-2. Restore PostgreSQL to a **different database** with the vector extension and the same schema. Validate row counts, ownership, vector dimensions, hashes and a reviewed query. The [hands-on guide](../LEARNING_GUIDE.md) contains the local dump and restore drill.
+2. Restore PostgreSQL to a **different database** with the vector extension and the same schema. Validate row counts, ownership, vector dimensions, hashes and a reviewed query.
 3. Start one worker against a dedicated queue. Confirm pending records reconcile, queue depth drains and ready records stay idempotent. Reconnect clients only after verifying source citations and authorization.
 4. Restore weights from the approved artifact inventory. Never rely on the model cache as the only copy. Reissue credentials if the incident involved exposure.
 5. Record actual data loss and elapsed recovery time, then negotiate future objectives. The local trial did not establish a production RTO or RPO.

@@ -6,7 +6,7 @@ The [voice evaluation](docs/evidence/speech.json) uses the [operations runbook](
 
 Docker Compose runs the service locally. The Helm chart deploys the API and worker independently on Kubernetes. During the first installation, both restarted twice while PostgreSQL initialized. Bounded retries brought all four pods up with zero restarts on a fresh install. [Local Kind tests](docs/verification.md) also verified worker replacement, Helm rollback and CPU autoscaling from one API replica to two. The [Azure Terraform modules](infrastructure/terraform) passed validation and mock tests. Live AKS and GPU deployments remain untested.
 
-[Listen to the incident question and answer](docs/evidence/incident.wav) · [View the test record](docs/verification.md) · [Follow the operating guide](LEARNING_GUIDE.md) · [Practice 54 interview questions](INTERVIEW_PREPARATION.md)
+[Listen to the incident question and answer](docs/evidence/incident.wav) · [View the test record](docs/verification.md) · [Follow the operating procedures](docs/deployment.md)
 
 ![The local console showing the actual database startup incident and its source](docs/evidence/console.png)
 

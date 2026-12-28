@@ -25,4 +25,4 @@ No Azure plan with live credentials, apply, cloud deployment, live Entra token e
 
 ## Reproduce
 
-Run the [local setup](../README.md), then `python3 scripts/check.py`, `docker compose exec -T api python - < scripts/check_trace.py`, and [the recovery and scaling drills](../LEARNING_GUIDE.md). Only exercise load checks on an isolated lab. The [continuous verification workflow](../.github/workflows/verify.yml) covers a clean build and Kind lifecycle.
+Run the [local setup](../README.md), then `python3 scripts/check.py`, `docker compose exec -T api python - < scripts/check_trace.py`, then `make load-test` and `make rollback` on the Kind cluster. Only exercise load checks on an isolated lab. The [continuous verification workflow](../.github/workflows/verify.yml) covers a clean build and Kind lifecycle.
