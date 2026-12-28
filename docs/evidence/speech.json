@@ -1,0 +1,108 @@
+{
+  "summary": {
+    "questions": 8,
+    "edits": 5,
+    "words": 96,
+    "wer": 0.052083333333333336,
+    "evidence_hits": 8
+  },
+  "samples": [
+    {
+      "source": "operations.md#L3",
+      "model": "policy-writer",
+      "question": "What caused the API and worker to restart twice during the first cluster installation?",
+      "transcript": "What caused the API and worker to restart twice during the first cluster installation?",
+      "edits": 0,
+      "words": 14,
+      "tts_ms": 2620,
+      "stt_ms": 1428,
+      "mode": "model",
+      "evidence_hit": true,
+      "spoken_answer": "PostgreSQL refused connections while initializing the database."
+    },
+    {
+      "source": "operations.md#L9",
+      "model": "policy-writer",
+      "question": "How frequently does the indexing worker check for pending documents?",
+      "transcript": "How frequently does the indexing worker check for pending documents?",
+      "edits": 0,
+      "words": 10,
+      "tts_ms": 1290,
+      "stt_ms": 940,
+      "mode": "model",
+      "evidence_hit": true
+    },
+    {
+      "source": "operations.md#L13",
+      "model": "policy-writer",
+      "question": "What does PostgreSQL do with original documents and passages?",
+      "transcript": "What does PostGIR SQL do with original documents and passages?",
+      "edits": 2,
+      "words": 9,
+      "tts_ms": 1611,
+      "stt_ms": 927,
+      "mode": "model",
+      "evidence_hit": true
+    },
+    {
+      "source": "operations.md#L17",
+      "model": "policy-writer",
+      "question": "How does the retrieval service prioritize passages based on shared search terms?",
+      "transcript": "How does the retrieval service prioritize passages based on shared search terms?",
+      "edits": 0,
+      "words": 12,
+      "tts_ms": 1992,
+      "stt_ms": 873,
+      "mode": "model",
+      "evidence_hit": true
+    },
+    {
+      "source": "operations.md#L19",
+      "model": "policy-writer",
+      "question": "What language does the local speech service transcribe using Whisper on the CPU?",
+      "transcript": "What language does the local speech service transcribe using whisper on the CPU?",
+      "edits": 0,
+      "words": 13,
+      "tts_ms": 1597,
+      "stt_ms": 948,
+      "mode": "model",
+      "evidence_hit": true
+    },
+    {
+      "source": "operations.md#L21",
+      "model": "policy-writer",
+      "question": "How frequently are original source lines and their checksums recorded in the training pipeline?",
+      "transcript": "How frequently are original source lines and their check sums recorded in the training pipeline.",
+      "edits": 2,
+      "words": 14,
+      "tts_ms": 1417,
+      "stt_ms": 877,
+      "mode": "model",
+      "evidence_hit": true
+    },
+    {
+      "source": "operations.md#L23",
+      "model": "policy-writer",
+      "question": "What does the Kubernetes Metrics Server provide to the horizontal pod autoscaler?",
+      "transcript": "What does the Kubernetes metric server provide to the horizontal pod autoscaler?",
+      "edits": 1,
+      "words": 12,
+      "tts_ms": 1687,
+      "stt_ms": 883,
+      "mode": "model",
+      "evidence_hit": true
+    },
+    {
+      "source": "operations.md#L25",
+      "model": "policy-writer",
+      "question": "What was the median latency achieved during the first Kubernetes load test?",
+      "transcript": "What was the median latency achieved during the first Kubernetes load test?",
+      "edits": 0,
+      "words": 12,
+      "tts_ms": 1452,
+      "stt_ms": 904,
+      "mode": "model",
+      "evidence_hit": true
+    }
+  ]
+}
